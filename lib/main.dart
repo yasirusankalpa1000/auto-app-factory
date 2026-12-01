@@ -1,1089 +1,882 @@
 import 'package:flutter/material.dart';
-import 'dart:math' as math;
+import 'dart:math';
 
 void main() {
-  runApp(const OmniPulseApp());
+  runApp(const OverlayHubApp());
 }
 
-class OmniPulseApp extends StatelessWidget {
-  const OmniPulseApp({Key? key}) : super(key: key);
+class OverlayHubApp extends StatelessWidget {
+  const OverlayHubApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext meContext) {
     return MaterialApp(
-      title: 'OmniPulse',
+      title: 'OverlayHub',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorSchemeSeed: Colors.indigo,
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF10121D),
+        colorSchemeSeed: Colors.teal,
+        scaffoldBackgroundColor: const Color(0xFF0F172A),
+        cardTheme: const CardThemeData(
+          color: Color(0xFF1E293B),
+          elevation: 4,
+        ),
       ),
-      home: const MainHomeScreen(),
+      home: const MainDashboardScreen(),
     );
   }
 }
 
-class MainHomeScreen extends StatefulWidget {
-  const MainHomeScreen({Key? key}) : super(key: key);
+class StashItem {
+  final String title;
+  final double amount;
+  final String category;
+  final DateTime date;
+  final bool isExpense;
 
-  @override
-  State<MainHomeScreen> createState() => _MainHomeScreenState();
+  StashItem({
+    required this.title,
+    required this.amount,
+    required this.category,
+    required this.date,
+    required this.isExpense,
+  });
 }
 
-class _MainHomeScreenState extends State<MainHomeScreen> with SingleTickerProviderStateMixin {
-  int _selectedTabIndex = 0;
+class MainDashboardScreen extends StatefulWidget {
+  const MainDashboardScreen({super.key});
 
-  // Floating HUD Overlay Position
-  double _hudX = 20.0;
-  double _hudY = 120.0;
-  bool _isHudExpanded = false;
-  bool _isNightFilterActive = false;
-  int _dailyStreakCount = 5;
+  @override
+  State<MainDashboardScreen> meCreateState() => _MainDashboardScreenState();
+}
+
+class _MainDashboardScreenState extends State<MainDashboardScreen> {
+  int _currentTabIndex = 0;
+
+  // Floating Overlay Settings State
+  bool _overlayPermissionGranted = true;
+  bool _showFloatingPill = true;
+  double _bubbleOpacity = 0.85;
+  double _bubbleSize = 56.0;
+
+  // Active Simulated Floating Widgets
+  final List<Map<String, dynamic>> _activeWidgets = [
+    {'name': 'Quick Note Stash', 'icon': Icons.edit_note, 'active': true, 'color': Colors.teal},
+    {'name': 'Instant Math Pad', 'icon': Icons.calculate, 'active': true, 'color': Colors.indigo},
+    {'name': 'Context Clipboard', 'icon': Icons.copy, 'active': false, 'color': Colors.amber},
+    {'name': 'Screen Micro Ruler', 'icon': Icons.straighten, 'active': true, 'color': Colors.cyan},
+  ];
+
+  // Micro Decision Engine State
+  final List<String> _decisionOptions = ['Order Healthy Food', 'Cook at Home', 'Quick Fast Food', 'Skip & Drink Tea'];
+  String _selectedDecision = 'Tap button to pick!';
+  bool _isSpinning = false;
+  final TextEditingController _decisionInputController = TextEditingController();
+
+  // Micro Stash Data State
+  final List<StashItem> _stashItems = [
+    StashItem(title: 'Morning Coffee', amount: 3.50, category: 'Food', date: DateTime.now(), isExpense: true),
+    StashItem(title: 'Bus Fare', amount: 1.75, category: 'Travel', date: DateTime.now(), isExpense: true),
+    StashItem(title: 'Freelance Micro-Tip', amount: 15.00, category: 'Income', date: DateTime.now(), isExpense: false),
+  ];
+
+  final TextEditingController _stashTitleController = TextEditingController();
+  final TextEditingController _stashAmountController = TextEditingController();
+  String _selectedStashCategory = 'Food';
+  bool _isExpenseType = true;
+
+  // Ambient Visualizer Studio State
+  Color _ambientBgColor = Colors.teal;
+  int _ambientPulseCount = 42;
+  bool _isAmbientActive = false;
+
+  @override
+  void dispose() {
+    _decisionInputController.dispose();
+    _stashTitleController.dispose();
+    _stashAmountController.dispose();
+    super.dispose();
+  }
+
+  void _spinDecisionEngine() {
+    if (_decisionOptions.isEmpty) return;
+    setState(() {
+      _isSpinning = true;
+    });
+
+    Future.delayed(const Duration(milliseconds: 600), () {
+      final random = Random();
+      final picked = _decisionOptions[random.nextInt(_decisionOptions.length)];
+      setState(() {
+        _selectedDecision = picked;
+        _isSpinning = false;
+      });
+    });
+  }
+
+  void _addDecisionOption() {
+    final text = _decisionInputController.text.trim();
+    if (text.isNotEmpty) {
+      setState(() {
+        _decisionOptions.add(text);
+        _decisionInputController.clear();
+      });
+    }
+  }
+
+  void _addStashItem() {
+    final title = _stashTitleController.text.trim();
+    final amount = double.tryParse(_stashAmountController.text.trim()) ?? 0.0;
+    if (title.isNotEmpty && amount > 0) {
+      setState(() {
+        _stashItems.insert(
+          0,
+          StashItem(
+            title: title,
+            amount: amount,
+            category: _selectedStashCategory,
+            date: DateTime.now(),
+            isExpense: _isExpenseType,
+          ),
+        );
+        _stashTitleController.clear();
+        _stashAmountController.clear();
+      });
+    }
+  }
+
+  double get _totalExpenses {
+    return _stashItems.where((item) => item.isExpense).fold(0.0, (sum, item) => sum + item.amount);
+  }
+
+  double get _totalIncome {
+    return _stashItems.where((item) => !item.isExpense).fold(0.0, (sum, item) => sum + item.amount);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final mediaSize = MediaQuery.of(context).size;
-
     return Scaffold(
-      body: Stack(
-        children: [
-          // Main Content View
-          SafeArea(
-            child: Column(
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Column(
               children: [
-                _buildTopAppBar(context),
+                _buildTopAppBar(),
                 Expanded(
                   child: IndexedStack(
-                    index: _selectedTabIndex,
-                    children: const [
-                      DirectToolsTab(),
-                      DecisionWheelTab(),
-                      TextToolsTab(),
-                      EngageArcadeTab(),
+                    index: _currentTabIndex,
+                    children: [
+                      _buildFloatingToolsTab(),
+                      _buildDecisionEngineTab(),
+                      _buildMicroStashTab(),
+                      _buildAmbientStudioTab(),
                     ],
                   ),
                 ),
               ],
             ),
-          ),
-
-          // Simulated Warm Night Screen Filter Overlay
-          if (_isNightFilterActive)
-            IgnorePointer(
-              child: Container(
-                width: double.infinity,
-                height: double.infinity,
-                color: Colors.orange.withOpacity(0.18),
-              ),
-            ),
-
-          // Draggable Smart Floating Assistant HUD
-          Positioned(
-            left: _hudX,
-            top: _hudY,
-            child: GestureDetector(
-              onPanUpdate: (details) {
-                setState(() {
-                  _hudX = (_hudX + details.delta.dx).clamp(10.0, mediaSize.width - 70.0);
-                  _hudY = (_hudY + details.delta.dy).clamp(40.0, mediaSize.height - 120.0);
-                });
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: _isHudExpanded ? 240.0 : 56.0,
-                padding: const EdgeInsets.all(8.0),
-                decoration: BoxDecoration(
-                  color: Colors.indigo.shade900.withOpacity(0.92),
-                  borderRadius: BorderRadius.circular(28.0),
-                  border: Border.all(color: Colors.indigoAccent, width: 1.5),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.5),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: _isHudExpanded ? _buildExpandedHudContent() : _buildCollapsedHudIcon(),
-              ),
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: Colors.indigo.shade900, width: 0.8)),
-        ),
-        child: BottomNavigationBar(
-          currentIndex: _selectedTabIndex,
-          onTap: (index) {
-            setState(() {
-              _selectedTabIndex = index;
-            });
-          },
-          type: BottomNavigationBarType.fixed,
-          backgroundColor: const Color(0xFF161928),
-          selectedItemColor: Colors.indigoAccent,
-          unselectedItemColor: Colors.grey,
-          selectedFontSize: 12,
-          unselectedFontSize: 11,
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.bolt),
-              label: 'Direct Tools',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.pie_chart),
-              label: 'Decider',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.content_copy),
-              label: 'Text Lab',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.games),
-              label: 'Streak Arcade',
-            ),
+            if (_showFloatingPill && _overlayPermissionGranted) _buildSimulatedFloatingPill(),
           ],
         ),
+      ),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _currentTabIndex,
+        onTap: (index) {
+          setState(() {
+            _currentTabIndex = index;
+          });
+        },
+        type: BottomNavigationBarType.fixed,
+        backgroundColor: const Color(0xFF1E293B),
+        selectedItemColor: Colors.teal,
+        unselectedItemColor: Colors.grey,
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.widgets),
+            label: 'Floating HUD',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.psychology),
+            label: 'Decider Hub',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.monetization_on),
+            label: 'Micro Stash',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.stars),
+            label: 'Ambient Studio',
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildTopAppBar(BuildContext context) {
+  Widget _buildTopAppBar() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
-      color: const Color(0xFF161928),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: const BoxDecoration(
+        color: Color(0xFF1E293B),
+        border: Border(bottom: BorderSide(color: Colors.white70, width: 1)),
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6.0),
-                decoration: BoxDecoration(
-                  color: Colors.indigo,
-                  borderRadius: BorderRadius.circular(8.0),
-                ),
-                child: const Icon(Icons.widgets, color: Colors.white, size: 20),
-              ),
-              const SizedBox(width: 10),
-              const Text(
-                'OmniPulse HUD',
+            children: const [
+              Icon(Icons.layers, color: Colors.teal),
+              SizedBox(width: 8),
+              Text(
+                'OverlayHub',
                 style: TextStyle(
-                  color: Colors.white,
+                  fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  fontSize: 18.0,
+                  color: Colors.white,
                 ),
               ),
             ],
           ),
-          Wrap(
-            spacing: 8,
-            crossAxisAlignment: WrapCrossAxisAlignment.center,
-            children: [
-              Chip(
-                avatar: const Icon(Icons.star, color: Colors.amber, size: 16),
-                label: Text(
-                  'Streak: $_dailyStreakCount d',
-                  style: const TextStyle(color: Colors.white, fontSize: 11),
-                ),
-                backgroundColor: Colors.indigo.shade900,
-                padding: EdgeInsets.zero,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: _overlayPermissionGranted ? Colors.teal.withOpacity(0.2) : Colors.red.withOpacity(0.2),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: _overlayPermissionGranted ? Colors.teal : Colors.red,
               ),
-              IconButton(
-                icon: Icon(
-                  _isNightFilterActive ? Icons.flare : Icons.lightbulb,
-                  color: _isNightFilterActive ? Colors.amber : Colors.grey,
-                  size: 22,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  _overlayPermissionGranted ? Icons.check_circle : Icons.warning,
+                  size: 14,
+                  color: _overlayPermissionGranted ? Colors.teal : Colors.red,
                 ),
-                onPressed: () {
-                  setState(() {
-                    _isNightFilterActive = !_isNightFilterActive;
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        _isNightFilterActive ? 'Warm Screen Filter Enabled' : 'Screen Filter Disabled',
-                      ),
-                      duration: const Duration(seconds: 1),
-                    ),
-                  );
-                },
-              ),
-            ],
+                const SizedBox(width: 4),
+                Text(
+                  _overlayPermissionGranted ? 'Overlay Active' : 'Permission Required',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: _overlayPermissionGranted ? Colors.teal : Colors.red,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildCollapsedHudIcon() {
-    return InkWell(
-      onTap: () {
-        setState(() {
-          _isHudExpanded = true;
-        });
-      },
-      child: const Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.tune, color: Colors.amber, size: 26),
-        ],
+  Widget _buildSimulatedFloatingPill() {
+    return Positioned(
+      right: 16,
+      top: 100,
+      child: GestureDetector(
+        onPanUpdate: (details) {},
+        child: Opacity(
+          opacity: _bubbleOpacity,
+          child: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.teal,
+              borderRadius: BorderRadius.circular(30),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.teal.withOpacity(0.4),
+                  blurRadius: 10,
+                  spreadRadius: 2,
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.stars, color: Colors.white, size: _bubbleSize * 0.4),
+                const SizedBox(width: 6),
+                const Text(
+                  'HUD Active',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                InkWell(
+                  onTap: () {
+                    setState(() {
+                      _showFloatingPill = false;
+                    });
+                  },
+                  child: const Icon(Icons.close, color: Colors.white70, size: 16),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildExpandedHudContent() {
+  // TAB 1: Floating Tools Controller
+  Widget _buildFloatingToolsTab() {
     return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Row(
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.bolt, color: Colors.amber, size: 18),
-                  SizedBox(width: 4),
-                  Text(
-                    'Smart Floating HUD',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'System Display Above Apps',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Switch(
+                        value: _overlayPermissionGranted,
+                        activeColor: Colors.teal,
+                        onChanged: (val) {
+                          setState(() {
+                            _overlayPermissionGranted = val;
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Allows OverlayHub to render interactive micro-tools on top of your standard daily apps.',
+                    style: TextStyle(color: Colors.grey, fontSize: 13),
                   ),
                 ],
               ),
-              GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _isHudExpanded = false;
-                  });
-                },
-                child: const Icon(Icons.close, color: Colors.white70, size: 18),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Active Floating Micro-Widgets',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
+          ),
+          const SizedBox(height: 10),
+          ListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _activeWidgets.length,
+            itemBuilder: (context, index) {
+              final w = _activeWidgets[index];
+              return Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: (w['color'] as Color).withOpacity(0.2),
+                    child: Icon(w['icon'] as IconData, color: w['color'] as Color),
+                  ),
+                  title: Text(
+                    w['name'] as String,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    w['active'] ? 'Rendered in overlay HUD' : 'Disabled',
+                    style: TextStyle(color: w['active'] ? Colors.teal : Colors.grey, fontSize: 12),
+                  ),
+                  trailing: Switch(
+                    value: w['active'] as bool,
+                    activeColor: Colors.teal,
+                    onChanged: (val) {
+                      setState(() {
+                        _activeWidgets[index]['active'] = val;
+                      });
+                    },
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'HUD Floating Bubble Customizer',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      const SizedBox(width: 80, child: Text('Opacity')),
+                      Expanded(
+                        child: Slider(
+                          value: _bubbleOpacity,
+                          min: 0.2,
+                          max: 1.0,
+                          activeColor: Colors.teal,
+                          onChanged: (val) {
+                            setState(() {
+                              _bubbleOpacity = val;
+                            });
+                          },
+                        ),
+                      ),
+                      Text('${(_bubbleOpacity * 100).toInt()}%'),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      const SizedBox(width: 80, child: Text('Bubble Size')),
+                      Expanded(
+                        child: Slider(
+                          value: _bubbleSize,
+                          min: 40.0,
+                          max: 80.0,
+                          activeColor: Colors.teal,
+                          onChanged: (val) {
+                            setState(() {
+                              _bubbleSize = val;
+                            });
+                          },
+                        ),
+                      ),
+                      Text('${_bubbleSize.toInt()}px'),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.teal,
+                      minimumSize: const Size(double.infinity, 45),
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _showFloatingPill = true;
+                      });
+                    },
+                    icon: const Icon(Icons.refresh, color: Colors.white),
+                    label: const Text('Reset Floating Widget Position', style: TextStyle(color: Colors.white)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // TAB 2: Life Decider Engine
+  Widget _buildDecisionEngineTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Card(
+            color: const Color(0xFF0F2942),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                children: [
+                  const Icon(Icons.psychology, size: 48, color: Colors.teal),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Instant Micro Decision Engine',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Eliminate routine daily decision fatigue in seconds.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.grey, fontSize: 13),
+                  ),
+                  const SizedBox(height: 20),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E293B),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.teal.withOpacity(0.5)),
+                    ),
+                    child: Center(
+                      child: Text(
+                        _isSpinning ? 'Analyzing Choices...' : _selectedDecision,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: _isSpinning ? Colors.amber : Colors.teal,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.teal,
+                      minimumSize: const Size(double.infinity, 48),
+                    ),
+                    onPressed: _isSpinning ? null : _spinDecisionEngine,
+                    child: const Text(
+                      'DECIDE FOR ME NOW',
+                      style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'Custom Choices List',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _decisionInputController,
+                  decoration: const InputDecoration(
+                    hintText: 'Add new choice option...',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                style: IconButton.styleFrom(backgroundColor: Colors.teal),
+                onPressed: _addDecisionOption,
+                icon: const Icon(Icons.add),
               ),
             ],
           ),
-          const Divider(color: Colors.indigoAccent, height: 12),
+          const SizedBox(height: 12),
           Wrap(
-            spacing: 6,
-            runSpacing: 6,
+            spacing: 8,
+            runSpacing: 8,
+            children: _decisionOptions.map((option) {
+              return Chip(
+                label: Text(option),
+                backgroundColor: const Color(0xFF1E293B),
+                deleteIcon: const Icon(Icons.cancel, size: 18),
+                onDeleted: () {
+                  setState(() {
+                    _decisionOptions.remove(option);
+                  });
+                },
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // TAB 3: Instant Micro Stash & Expense Logger
+  Widget _buildMicroStashTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.indigo.shade800,
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  maximumSize: const Size(100, 36),
+              Expanded(
+                child: Card(
+                  color: Colors.red.withOpacity(0.15),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Spent Today', style: TextStyle(color: Colors.red, fontSize: 13)),
+                        const SizedBox(height: 4),
+                        FittedBox(
+                          child: Text(
+                            '\$${_totalExpenses.toStringAsFixed(2)}',
+                            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.red),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                onPressed: () {
-                  setState(() => _selectedTabIndex = 0);
-                },
-                icon: const Icon(Icons.chat, size: 14, color: Colors.white),
-                label: const FittedBox(child: Text('Direct Chat', style: TextStyle(fontSize: 10))),
               ),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.indigo.shade800,
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  maximumSize: const Size(100, 36),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Card(
+                  color: Colors.green.withOpacity(0.15),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Earned Today', style: TextStyle(color: Colors.green, fontSize: 13)),
+                        const SizedBox(height: 4),
+                        FittedBox(
+                          child: Text(
+                            '\$${_totalIncome.toStringAsFixed(2)}',
+                            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.green),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                onPressed: () {
-                  setState(() => _selectedTabIndex = 1);
-                },
-                icon: const Icon(Icons.pie_chart, size: 14, color: Colors.amber),
-                label: const FittedBox(child: Text('Decider', style: TextStyle(fontSize: 10))),
               ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('1-Tap Fast Stash Logger', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _stashTitleController,
+                    decoration: const InputDecoration(
+                      labelText: 'Title / Description',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _stashAmountController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Amount (\$)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      DropdownButton<String>(
+                        value: _selectedStashCategory,
+                        dropdownColor: const Color(0xFF1E293B),
+                        items: ['Food', 'Travel', 'Bills', 'Income', 'Other'].map((cat) {
+                          return DropdownMenuItem(value: cat, child: Text(cat));
+                        }).toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() {
+                              _selectedStashCategory = val;
+                            });
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      FilterChip(
+                        label: const Text('Expense'),
+                        selected: _isExpenseType,
+                        selectedColor: Colors.red.withOpacity(0.3),
+                        onSelected: (val) {
+                          setState(() {
+                            _isExpenseType = true;
+                          });
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      FilterChip(
+                        label: const Text('Income'),
+                        selected: !_isExpenseType,
+                        selectedColor: Colors.green.withOpacity(0.3),
+                        onSelected: (val) {
+                          setState(() {
+                            _isExpenseType = false;
+                          });
+                        },
+                      ),
+                      const Spacer(),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.teal),
+                        onPressed: _addStashItem,
+                        child: const Text('Stash Entry', style: TextStyle(color: Colors.white)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text('Stash Stream', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          ListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _stashItems.length,
+            itemBuilder: (context, index) {
+              final item = _stashItems[index];
+              return Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: item.isExpense ? Colors.red.withOpacity(0.2) : Colors.green.withOpacity(0.2),
+                    child: Icon(
+                      item.isExpense ? Icons.arrow_downward : Icons.arrow_upward,
+                      color: item.isExpense ? Colors.red : Colors.green,
+                    ),
+                  ),
+                  title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text('${item.category} • ${item.date.hour}:${item.date.minute.toString().padLeft(2, '0')}'),
+                  trailing: Text(
+                    '${item.isExpense ? "-" : "+"}\$${item.amount.toStringAsFixed(2)}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                      color: item.isExpense ? Colors.red : Colors.green,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  // TAB 4: Ambient Visualizer Studio (Screen Stay-Awake Companion)
+  Widget _buildAmbientStudioTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          Card(
+            color: _ambientBgColor.withOpacity(0.2),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  Icon(
+                    _isAmbientActive ? Icons.wb_sunny : Icons.nightlight_round,
+                    size: 64,
+                    color: _ambientBgColor,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    _isAmbientActive ? 'Ambient Screen Engine Running' : 'Ambient Visualizer Paused',
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Keeps your screen active and visually relaxing while working on your desktop or bedside desk.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.grey, fontSize: 13),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Active Visual Energy Pulse: $_ambientPulseCount Hz',
+                    style: const TextStyle(color: Colors.teal, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 20),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _isAmbientActive ? Colors.deepOrange : Colors.teal,
+                      minimumSize: const Size(double.infinity, 48),
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _isAmbientActive = !_isAmbientActive;
+                        if (_isAmbientActive) {
+                          _ambientPulseCount += 5;
+                        }
+                      });
+                    },
+                    icon: Icon(_isAmbientActive ? Icons.pause : Icons.play_arrow, color: Colors.white),
+                    label: Text(
+                      _isAmbientActive ? 'PAUSE AMBIENT MODE' : 'START AMBIENT DISPLAY',
+                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Select Visual Theme Mood', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              _buildColorOption(Colors.teal, 'Teal Glow'),
+              _buildColorOption(Colors.indigo, 'Deep Indigo'),
+              _buildColorOption(Colors.amber, 'Warm Amber'),
+              _buildColorOption(Colors.purple, 'Neon Purple'),
             ],
           ),
         ],
       ),
     );
   }
-}
 
-// TAB 1: Direct Tools (WhatsApp Launcher, True Unit Price Comparator, Screen Ruler)
-class DirectToolsTab extends StatefulWidget {
-  const DirectToolsTab({Key? key}) : super(key: key);
-
-  @override
-  State<DirectToolsTab> createState() => _DirectToolsTabState();
-}
-
-class _DirectToolsTabState extends State<DirectToolsTab> {
-  final TextEditingController _phoneController = TextEditingController();
-  final TextEditingController _msgController = TextEditingController();
-
-  // Unit Price Comparator variables
-  final TextEditingController _priceAController = TextEditingController();
-  final TextEditingController _qtyAController = TextEditingController();
-  final TextEditingController _priceBController = TextEditingController();
-  final TextEditingController _qtyBController = TextEditingController();
-
-  String _comparisonResult = 'Enter prices & quantities to find true savings value.';
-
-  void _calculateBestValue() {
-    final pA = double.tryParse(_priceAController.text);
-    final qA = double.tryParse(_qtyAController.text);
-    final pB = double.tryParse(_priceBController.text);
-    final qB = double.tryParse(_qtyBController.text);
-
-    if (pA != null && qA != null && pB != null && qB != null && qA > 0 && qB > 0) {
-      final unitA = pA / qA;
-      final unitB = pB / qB;
-
-      setState(() {
-        if (unitA < unitB) {
-          final savings = ((unitB - unitA) / unitB * 100).toStringAsFixed(1);
-          _comparisonResult = 'Option A is BETTER value!\n(\$$savings% cheaper per unit)';
-        } else if (unitB < unitA) {
-          final savings = ((unitA - unitB) / unitA * 100).toStringAsFixed(1);
-          _comparisonResult = 'Option B is BETTER value!\n(\$$savings% cheaper per unit)';
-        } else {
-          _comparisonResult = 'Both options offer equal value per unit.';
-        }
-      });
-    } else {
-      setState(() {
-        _comparisonResult = 'Please enter valid positive numbers for price and quantity.';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Section 1: Direct Launcher without saving contact
-            _buildCardHeader(Icons.chat, 'Direct Message Launcher (No Save)', Colors.green),
-            const SizedBox(height: 8),
-            Card(
-              color: const Color(0xFF1E2235),
-              child: Padding(
-                const EdgeInsets.all(14.0),
-                child: Column(
-                  children: [
-                    TextField(
-                      controller: _phoneController,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Phone Number (with country code)',
-                        hintText: '+1234567890',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.phone, color: Colors.green),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _msgController,
-                      decoration: const InputDecoration(
-                        labelText: 'Optional Quick Message',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.chat, color: Colors.grey),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.green.shade700,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                        ),
-                        onPressed: () {
-                          if (_phoneController.text.trim().isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Please enter a valid phone number.')),
-                            );
-                            return;
-                          }
-                          final numStr = _phoneController.text.replaceAll(RegExp(r'[^0-9]'), '');
-                          final msg = Uri.encodeComponent(_msgController.text);
-                          final link = 'https://wa.me/$numStr?text=$msg';
-
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Direct Chat Link Generated: $link'),
-                              action: SnackBarAction(
-                                label: 'COPY LINK',
-                                textColor: Colors.amber,
-                                onPressed: () {},
-                              ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.share, color: Colors.white),
-                        label: const Text('Generate Instant Direct Link', style: TextStyle(color: Colors.white)),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // Section 2: True Value Unit Price Calculator
-            _buildCardHeader(Icons.calculate, 'True Price Unit Value Comparator', Colors.teal),
-            const SizedBox(height: 8),
-            Card(
-              color: const Color(0xFF1E2235),
-              child: Padding(
-                const EdgeInsets.all(14.0),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Option A (Standard)', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.tealAccent)),
-                              const SizedBox(height: 6),
-                              TextField(
-                                controller: _priceAController,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Price (\$)',
-                                  border: OutlineInputBorder(),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              TextField(
-                                controller: _qtyAController,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Qty (g/ml/pcs)',
-                                  border: OutlineInputBorder(),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Option B (Bulk Pack)', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.amberAccent)),
-                              const SizedBox(height: 6),
-                              TextField(
-                                controller: _priceBController,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Price (\$)',
-                                  border: OutlineInputBorder(),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              TextField(
-                                controller: _qtyBController,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Qty (g/ml/pcs)',
-                                  border: OutlineInputBorder(),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.teal.shade700,
-                        minimumSize: const Size(double.infinity, 44),
-                      ),
-                      onPressed: _calculateBestValue,
-                      icon: const Icon(Icons.monetization_on, color: Colors.white),
-                      label: const Text('Compare True Unit Savings', style: TextStyle(color: Colors.white)),
-                    ),
-                    const SizedBox(height: 10),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.black87,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        _comparisonResult,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // Section 3: Visual On-Screen Ruler
-            _buildCardHeader(Icons.straighten, 'On-Screen Precision Ruler Tape', Colors.amber),
-            const SizedBox(height: 8),
-            Container(
-              height: 70,
-              decoration: BoxDecoration(
-                color: Colors.amber.shade900.withOpacity(0.3),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.amber),
-              ),
-              child: CustomPaint(
-                painter: RulerPainter(),
-                child: const Center(
-                  child: Text(
-                    'Visual mm Scale Guide',
-                    style: TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCardHeader(IconData icon, String title, Color color) {
-    return Row(
-      children: [
-        Icon(icon, color: color, size: 22),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// Ruler Custom Painter
-class RulerPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.amber
-      ..strokeWidth = 1.5;
-
-    double x = 0;
-    int step = 0;
-    while (x < size.width) {
-      double height = (step % 10 == 0) ? 25.0 : ((step % 5 == 0) ? 16.0 : 8.0);
-      canvas.drawLine(Offset(x, 0), Offset(x, height), paint);
-      canvas.drawLine(Offset(x, size.height), Offset(x, size.height - height), paint);
-      x += 8.0;
-      step++;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-// TAB 2: Decision Engine (Wheel of Choice)
-class DecisionWheelTab extends StatefulWidget {
-  const DecisionWheelTab({Key? key}) : super(key: key);
-
-  @override
-  State<DecisionWheelTab> createState() => _DecisionWheelTabState();
-}
-
-class _DecisionWheelTabState extends State<DecisionWheelTab> with SingleTickerProviderStateMixin {
-  final List<String> _options = ['Order Pizza', 'Cook Meal', 'Salad Bowl', 'Sushi Box', 'Burger Meal'];
-  final TextEditingController _optionInputController = TextEditingController();
-
-  late AnimationController _controller;
-  late Animation<double> _animation;
-  double _currentAngle = 0.0;
-  String _selectedOption = 'Spin the wheel to solve indecision!';
-
-  final List<Color> _wheelColors = [
-    Colors.purple,
-    Colors.indigo,
-    Colors.blue,
-    Colors.teal,
-    Colors.green,
-    Colors.orange,
-    Colors.deepOrange,
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 3),
-    );
-
-    _animation = CurvedAnimation(parent: _controller, curve: Curves.decelerate);
-    _controller.addListener(() {
-      setState(() {
-        _currentAngle = _animation.value;
-      });
-    });
-
-    _controller.addStatusListener((status) {
-      if (status == AnimationStatus.completed) {
-        _calculateWinner();
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    _optionInputController.dispose();
-    super.dispose();
-  }
-
-  void _spinWheel() {
-    if (_options.isEmpty) return;
-    final randomRotations = 4 + math.Random().nextDouble() * 5;
-    final targetAngle = _currentAngle + (randomRotations * 2 * math.pi);
-
-    _animation = Tween<double>(begin: _currentAngle, end: targetAngle).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.decelerate),
-    );
-
-    _controller.forward(from: 0.0);
-  }
-
-  void _calculateWinner() {
-    if (_options.isEmpty) return;
-    final normalizedAngle = _currentAngle % (2 * math.pi);
-    final sliceAngle = (2 * math.pi) / _options.length;
-    final winningIndex = ((2 * math.pi - normalizedAngle) / sliceAngle).floor() % _options.length;
-
-    setState(() {
-      _selectedOption = 'DECISION: ${_options[winningIndex]}!';
-    });
-  }
-
-  void _addOption() {
-    final text = _optionInputController.text.trim();
-    if (text.isNotEmpty) {
-      setState(() {
-        _options.add(text);
-        _optionInputController.clear();
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            const Text(
-              'Micro-Decision Solver Wheel',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Cannot decide daily choices? Let the engine pick instantly.',
-              style: TextStyle(color: Colors.grey, fontSize: 12),
-            ),
-            const SizedBox(height: 16),
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                SizedBox(
-                  width: 220,
-                  height: 220,
-                  child: Transform.rotate(
-                    angle: _currentAngle,
-                    child: CustomPaint(
-                      painter: WheelPainter(_options, _wheelColors),
-                    ),
-                  ),
-                ),
-                const Positioned(
-                  top: 0,
-                  child: Icon(Icons.arrow_drop_down, size: 40, color: Colors.amber),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text(
-              _selectedOption,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.amberAccent),
-            ),
-            const SizedBox(height: 14),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.indigoAccent,
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              ),
-              onPressed: _spinWheel,
-              icon: const Icon(Icons.refresh, color: Colors.white),
-              label: const Text('SPIN WHEEL NOW', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _optionInputController,
-                    decoration: const InputDecoration(
-                      hintText: 'Add custom choice...',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton(
-                  style: IconButton.styleFrom(backgroundColor: Colors.indigo),
-                  icon: const Icon(Icons.add, color: Colors.white),
-                  onPressed: _addOption,
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              children: List.generate(_options.length, (index) {
-                return Chip(
-                  label: Text(_options[index], style: const TextStyle(fontSize: 11, color: Colors.white)),
-                  backgroundColor: _wheelColors[index % _wheelColors.length].withOpacity(0.6),
-                  onDeleted: _options.length > 2
-                      ? () {
-                          setState(() {
-                            _options.removeAt(index);
-                          });
-                        }
-                      : null,
-                );
-              }),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// Wheel Painter Widget
-class WheelPainter extends CustomPainter {
-  final List<String> options;
-  final List<Color> colors;
-
-  WheelPainter(this.options, this.colors);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (options.isEmpty) return;
-
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2;
-    final sweepAngle = (2 * math.pi) / options.length;
-
-    for (int i = 0; i < options.length; i++) {
-      final startAngle = i * sweepAngle;
-      final paint = Paint()
-        ..color = colors[i % colors.length]
-        ..style = PaintingStyle.fill;
-
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        startAngle,
-        sweepAngle,
-        true,
-        paint,
-      );
-
-      // Draw Option Label Text
-      final textAngle = startAngle + (sweepAngle / 2);
-      final textX = center.dx + (radius * 0.6) * math.cos(textAngle);
-      final textY = center.dy + (radius * 0.6) * math.sin(textAngle);
-
-      final textSpan = TextSpan(
-        text: options[i],
-        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
-      );
-
-      final textPainter = TextPainter(
-        text: textSpan,
-        textDirection: TextDirection.ltr,
-      );
-      textPainter.layout();
-      textPainter.paint(canvas, Offset(textX - textPainter.width / 2, textY - textPainter.height / 2));
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
-}
-
-// TAB 3: Smart Text & Clipboard Tools
-class TextToolsTab extends StatefulWidget {
-  const TextToolsTab({Key? key}) : super(key: key);
-
-  @override
-  State<TextToolsTab> createState() => _TextToolsTabState();
-}
-
-class _TextToolsTabState extends State<TextToolsTab> {
-  final TextEditingController _inputController = TextEditingController();
-  String _processedOutput = '';
-
-  void _cleanUrls() {
-    final text = _inputController.text;
-    final regExp = RegExp(r'https?://[^\s]+');
-    final matches = regExp.allMatches(text).map((m) => m.group(0)).join('\n');
-    setState(() {
-      _processedOutput = matches.isNotEmpty ? matches : 'No URLs detected in text.';
-    });
-  }
-
-  void _extractPhoneNumbers() {
-    final text = _inputController.text;
-    final regExp = RegExp(r'\+?[0-9]{8,15}');
-    final matches = regExp.allMatches(text).map((m) => m.group(0)).join('\n');
-    setState(() {
-      _processedOutput = matches.isNotEmpty ? matches : 'No phone numbers extracted.';
-    });
-  }
-
-  void _convertCase(bool uppercase) {
-    setState(() {
-      _processedOutput = uppercase ? _inputController.text.toUpperCase() : _inputController.text.toLowerCase();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Clipboard & Text Lab',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Clean copied text, sanitize URLs, or extract emergency numbers instantly.',
-              style: TextStyle(color: Colors.grey, fontSize: 12),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _inputController,
-              maxLines: 4,
-              decoration: const InputDecoration(
-                hintText: 'Paste messy clipboard text here...',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ElevatedButton.icon(
-                  onPressed: _cleanUrls,
-                  icon: const Icon(Icons.share, size: 16),
-                  label: const Text('Sanitize URLs'),
-                ),
-                ElevatedButton.icon(
-                  onPressed: _extractPhoneNumbers,
-                  icon: const Icon(Icons.phone, size: 16),
-                  label: const Text('Extract Phones'),
-                ),
-                ElevatedButton.icon(
-                  onPressed: () => _convertCase(true),
-                  icon: const Icon(Icons.text_fields, size: 16),
-                  label: const Text('UPPERCASE'),
-                ),
-                ElevatedButton.icon(
-                  onPressed: () => _convertCase(false),
-                  icon: const Icon(Icons.text_format, size: 16),
-                  label: const Text('lowercase'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            const Text('Processed Result:', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
-            const SizedBox(height: 6),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1E2235),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.indigo.shade800),
-              ),
-              child: SelectableText(
-                _processedOutput.isEmpty ? 'Your processed text result will show up here.' : _processedOutput,
-                style: const TextStyle(color: Colors.white70),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// TAB 4: Engage Arcade & Streak Tools (Engagement Keep-Alive Feature)
-class EngageArcadeTab extends StatefulWidget {
-  const EngageArcadeTab({Key? key}) : super(key: key);
-
-  @override
-  State<EngageArcadeTab> createState() => _EngageArcadeTabState();
-}
-
-class _EngageArcadeTabState extends State<EngageArcadeTab> {
-  bool _isScratchRevealed = false;
-  int _reactionTimeMs = 0;
-  bool _isGameActive = false;
-  DateTime? _startTime;
-  String _gameStatus = 'Tap START to test your reflex response speed!';
-
-  void _startReflexGame() {
-    setState(() {
-      _isGameActive = true;
-      _gameStatus = 'GET READY... Tap when screen turns GREEN!';
-    });
-
-    final delay = 1500 + math.Random().nextInt(2000);
-    Future.delayed(Duration(milliseconds: delay), () {
-      if (mounted && _isGameActive) {
+  Widget _buildColorOption(Color color, String label) {
+    final bool isSelected = _ambientBgColor == color;
+    return GestureDetector(
+      onTap: () {
         setState(() {
-          _startTime = DateTime.now();
-          _gameStatus = 'TAP NOW!';
+          _ambientBgColor = color;
         });
-      }
-    });
-  }
-
-  void _onReflexTap() {
-    if (_isGameActive && _startTime != null) {
-      final elapsed = DateTime.now().difference(_startTime!).inMilliseconds;
-      setState(() {
-        _reactionTimeMs = elapsed;
-        _gameStatus = 'Reflex Score: ${elapsed}ms!';
-        _isGameActive = false;
-        _startTime = null;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Daily Anti-Burnout Micro Arcade',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Quick brain rest tools to reset daily phone fatigue.',
-              style: TextStyle(color: Colors.grey, fontSize: 12),
-            ),
-            const SizedBox(height: 16),
-
-            // Card 1: Daily Scratch Bonus
-            const Text('Daily Loyalty Scratch Card', style: TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            GestureDetector(
-              onTap: () {
-                setState(() {
-                  _isScratchRevealed = true;
-                });
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                height: 110,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: _isScratchRevealed ? Colors.indigo.shade900 : Colors.grey.shade800,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.amber),
-                ),
-                child: Center(
-                  child: _isScratchRevealed
-                      ? const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.stars, color: Colors.amber, size: 36),
-                            SizedBox(height: 4),
-                            Text(
-                              'Scratch Reward: +100 Daily Pulse XP!',
-                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        )
-                      : const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.touch_app, color: Colors.grey, size: 32),
-                            SizedBox(height: 4),
-                            Text('TAP TO SCRATCH DAILY CARD', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
-                          ],
-                        ),
-                ),
+      },
+      child: Column(
+        children: [
+          Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: isSelected ? Colors.white : Colors.transparent,
+                width: 3,
               ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // Card 2: Reflex Reaction Game
-            const Text('Focus & Reflex Speedometer', style: TextStyle(color: Colors.tealAccent, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            GestureDetector(
-              onTap: _startTime != null ? _onReflexTap : null,
-              child: Container(
-                height: 140,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: _startTime != null ? Colors.green.shade800 : const Color(0xFF1E2235),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.tealAccent),
+              boxShadow: [
+                BoxShadow(
+                  color: color.withOpacity(0.5),
+                  blurRadius: 8,
+                  spreadRadius: 1,
                 ),
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12.0),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          _gameStatus,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
-                        ),
-                        const SizedBox(height: 12),
-                        if (!_isGameActive)
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(backgroundColor: Colors.teal),
-                            onPressed: _startReflexGame,
-                            child: const Text('START REFLEX TEST', style: TextStyle(color: Colors.white)),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              color: isSelected ? Colors.white : Colors.grey,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        ],
       ),
     );
   }
